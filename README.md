@@ -87,3 +87,19 @@ Nix and NixOS users may try this tool without installing it:
 ``` sh
 nix run github:aitvann/current-location -- --help
 ```
+
+## TODO
+
+### Zsh Inside Nvim
+
+1.  [ ] Add a test that builds process tree `kitty -> zsh -> nvim -> zsh` and expects `nvim`.
+2.  [ ] Add static map `ALLOWED_PARENTS`: `nvim: [zsh], zsh: []`
+3.  [ ] Adjust `LocationSearch::select` is such a way that it checks for `ALLOWED_PARENTS` and
+    walks up the candidate list until the one that does not violate `ALLOWED_PARENTS` is found
+
+### Parent Fallback
+
+1.  [ ] Add a test that builds process tree `kitty -> zsh -> nvim{fallback: true}` and expects
+    `zsh`
+2.  [ ] Adjust `LocationSearch::select` that skips candidates until `fallback: false` is found or
+    returns the first one if no such candidate
