@@ -23,9 +23,9 @@ for the user facing description and integration examples.
 
 ## Toolchain
 
-- Pinned to `nightly-2026-05-19` via `rust-toolchain.toml`. `src/lib.rs` uses nightly-only std
-  features (`substr_range`, `slice_range`); Do not introduce new nightly-only features unless a
-  user explicitly asks to.
+- Pinned to `nightly-2026-08-30` via `rust-toolchain.toml`. `src/lib.rs` uses nightly-only std
+  features (`slice_range`); Do not introduce new nightly-only features unless a user explicitly
+  asks to.
 
 ## Architecture
 

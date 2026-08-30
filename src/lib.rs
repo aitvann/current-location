@@ -1,4 +1,3 @@
-#![feature(substr_range)]
 #![feature(slice_range)]
 
 use std::env;

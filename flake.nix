@@ -10,10 +10,8 @@
     inputs.flake-parts.lib.mkFlake {inherit inputs;} {
       systems = ["x86_64-linux"];
       perSystem = {
-        config,
         self',
         pkgs,
-        lib,
         system,
         ...
       }: let
@@ -38,7 +36,7 @@
           alejandra
         ];
 
-        cargoToml = builtins.fromTOML (builtins.readFile ./Cargo.toml);
+        cargoToml = fromTOML (builtins.readFile ./Cargo.toml);
         msrv = cargoToml.package.rust-version;
 
         toolchainFilePath = ./rust-toolchain.toml;
@@ -68,6 +66,16 @@
             "rustfmt"
             "rust-analyzer"
             "clippy"
+            # "miri"
+          ];
+        });
+
+        mkToolchainNightly = toolchain: (toolchain.override {
+          extensions = [
+            "rust-src"
+            "rustfmt"
+            "rust-analyzer"
+            "clippy"
             "miri"
           ];
         });
@@ -90,7 +98,7 @@
         packages."${cargoToml.package.name}" = rustPackage "";
 
         devShells.nightly-latest =
-          mkDevShell (pkgs.rust-bin.selectLatestNightlyWith (toolchain: mkToolchain toolchain.default));
+          mkDevShell (pkgs.rust-bin.selectLatestNightlyWith (toolchain: mkToolchainNightly toolchain.default));
         devShells.stable-latest = mkDevShell pkgs.rust-bin.stable.latest.default;
         devShells.msrv = mkDevShell pkgs.rust-bin.stable.${msrv}.default;
         devShells.pinned = mkDevShell pinnedToolchain;
