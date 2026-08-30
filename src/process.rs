@@ -85,6 +85,27 @@ impl procfs::FromBufRead for Status {
     }
 }
 
+/// Builds a [`ProcessTree`] from flat `(pid, name, ppid)` edges for tests.
+///
+/// Every edge inserts its node; a `Some(ppid)` links the node to its
+/// parent, creating a placeholder parent if it was not listed. Parents may
+/// appear after their children.
+#[cfg(test)]
+pub(crate) fn test_tree(edges: &[(Pid, &str, Option<Pid>)]) -> ProcessTree {
+    let mut tree = ProcessTree::default();
+    for &(pid, name, ppid) in edges {
+        tree.entry(pid)
+            .or_insert_with(|| Process::new(ProcessInfo::new(pid, name.to_string())));
+        if let Some(ppid) = ppid {
+            let parent = tree
+                .entry(ppid)
+                .or_insert_with_key(|&pid| Process::new(ProcessInfo::new(pid, String::new())));
+            parent.children.push(pid);
+        }
+    }
+    tree
+}
+
 pub fn build_process_tree() -> anyhow::Result<ProcessTree> {
     let mut processes = ProcessTree::with_capacity_and_hasher(PROCESS_TREE_CAPACITY, FxBuildHasher);
     for proc in procfs::process::all_processes().context("read /proc")? {

@@ -11,7 +11,7 @@ use anyhow::{Context, anyhow};
 use hyprland::{data::Client, shared::HyprDataActiveOptional};
 use serde::{Deserialize, Serialize};
 
-use crate::process::{Pid, Process, ProcessInfo};
+use crate::process::{Pid, Process, ProcessInfo, ProcessTree};
 use crate::walk::{ContinueFlow, Node, Walker, WalkerNode};
 
 pub mod process;
@@ -109,18 +109,30 @@ pub async fn search(active_pid: Option<Pid>) -> anyhow::Result<Option<PathBuf>> 
         active_client.pid
     };
 
-    let root = processes.get(&active_pid).context("process not found")?;
-    let mut walker = Walker::with_capacity(root, &processes, BFS_HEAP_CAPACITY);
-    let mut location_search = LocationSearch::new();
-    _ = walker.bfs(|node| location_search.handle_node(node));
-    let selected_proc = location_search.select();
-
-    let Some(selected_proc) = selected_proc else {
+    let Some(selected_proc) =
+        find_location_process(&processes, active_pid).context("process not found")?
+    else {
         return Ok(None);
     };
 
     let path = build_path(selected_proc.pid, &selected_proc.name);
     Ok(path.into())
+}
+
+/// Finds the nearest known process: BFS from `active_pid` towards its
+/// children, returning the last known process visited (the deepest one,
+/// behavior on tie is unspecified).
+///
+/// Returns an error if `active_pid` is not in `processes`.
+fn find_location_process(
+    processes: &ProcessTree,
+    active_pid: Pid,
+) -> anyhow::Result<Option<&ProcessInfo>> {
+    let root = processes.get(&active_pid).context("process not found")?;
+    let mut walker = Walker::with_capacity(root, processes, BFS_HEAP_CAPACITY);
+    let mut location_search = LocationSearch::new();
+    _ = walker.bfs(|node| location_search.handle_node(node));
+    Ok(location_search.select())
 }
 
 #[allow(dead_code)]
@@ -182,5 +194,58 @@ pub fn clear() -> anyhow::Result<()> {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
         Err(e) => Err(e.into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::process::test_tree;
+
+    /// kitty(100) -> zsh(200) -> nvim(300)
+    fn linear_tree() -> ProcessTree {
+        test_tree(&[
+            (100, "kitty", None),
+            (200, "zsh", Some(100)),
+            (300, "nvim", Some(200)),
+        ])
+    }
+
+    #[test]
+    fn unknown_active_pid_is_an_error() {
+        let tree = linear_tree();
+        assert!(find_location_process(&tree, 999).is_err());
+    }
+
+    #[test]
+    fn finds_deepest_known_process() {
+        let tree = linear_tree();
+        let found = find_location_process(&tree, 100)
+            .expect("kitty is in the tree")
+            .expect("a known process exists");
+        assert_eq!(found.pid, 300);
+        assert_eq!(found.name, "nvim");
+    }
+
+    #[test]
+    fn no_known_process_returns_none() {
+        let tree = test_tree(&[(100, "kitty", None), (200, "fish", Some(100))]);
+        let found = find_location_process(&tree, 100).expect("kitty is in the tree");
+        assert!(found.is_none());
+    }
+
+    #[test]
+    fn does_not_leave_the_subtree() {
+        let tree = test_tree(&[
+            (100, "kitty", None),
+            (200, "zsh", Some(100)),
+            (400, "kitty", None),
+            (300, "nvim", Some(400)),
+        ]);
+        let found = find_location_process(&tree, 100)
+            .expect("kitty is in the tree")
+            .expect("zsh is known");
+        // the nvim under the other kitty must not be found
+        assert_eq!(found.pid, 200);
     }
 }

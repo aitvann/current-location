@@ -13,7 +13,7 @@ for the user facing description and integration examples.
 ## Commands
 
 - Build: `cargo build`
-- Test: `cargo test` (unit tests live in `src/tosubstr.rs`)
+- Test: `cargo test` (unit tests live in `src/tosubstr.rs`, `src/process.rs`, `src/lib.rs`)
 - Lint: `cargo clippy --all-targets` (keep clean)
 - Format: `cargo fmt` / check with `cargo fmt --check` (keep clean)
 - Dev shell: Nix flake + direnv (`.envrc`). Shells: `pinned` (default, matches
@@ -33,8 +33,12 @@ for the user facing description and integration examples.
   `#[tokio::main(flavor = "current_thread")]` deliberately for fast startup --- do not switch to
   multi-thread.
 - `src/lib.rs` --- core logic. `search()` resolves the active window PID (Hyprland, or
-  `--active-pid` / `CURRENT_LOCATION_ACTIVE_PID`), BFS-walks the process tree for the nearest
-  process in `KNOWN_PROCS`, and reads its registry entry. `write()`/`clear()` manage the registry.
+  `--active-pid` / `CURRENT_LOCATION_ACTIVE_PID`), builds the process tree, then calls
+  `find_location_process` --- the pure algorithm (BFS for the nearest process in `KNOWN_PROCS`)
+  --- and reads the registry entry. `write()`/`clear()` manage the registry. The algorithm is
+  tested without real processes: tests build synthetic trees with
+  `process::test_tree(&[(pid, name, ppid), ...])` and call `find_location_process` directly. Keep
+  new algorithm changes covered there.
 - `src/process.rs` --- builds the process tree from `/proc` (procfs). Processes that die mid-scan
   are skipped; children of PID 1 are skipped on purpose (huge, useless vec). Process names come
   from the `Name:` line of `/proc/<pid>/status`.
