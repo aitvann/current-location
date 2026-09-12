@@ -3,20 +3,24 @@ use std::io;
 use std::path::PathBuf;
 
 use anyhow::{Context, anyhow};
-use clap::{Parser, Subcommand};
+use clap::{CommandFactory, Parser, Subcommand};
+use clap_complete::{Shell, generate};
 
 use current_location::{LocationData, process::Pid};
 
 #[derive(Parser)]
 #[command(version)]
 struct Opts {
+    /// If provided, outputs the completion file for given shell
+    #[arg(long = "generate", value_enum)]
+    generator: Option<Shell>,
     /// Provides active pid which skips requesting it from window manager.
     ///
     /// Use it if your window manager is not supported
     #[arg(short, long, env = "CURRENT_LOCATION_ACTIVE_PID")]
     active_pid: Option<Pid>,
     #[clap(subcommand)]
-    subcommand: Subcommands,
+    subcommand: Option<Subcommands>,
 }
 
 /// A tool that help to determine Current Working File of currently active window
@@ -66,7 +70,21 @@ async fn print_location(active_pid: Option<Pid>) -> anyhow::Result<()> {
 async fn main() -> anyhow::Result<()> {
     let opts = Opts::parse();
 
-    match opts.subcommand {
+    if let Some(generator) = opts.generator {
+        eprintln!("Generating completion file for {generator:?}...");
+        let mut cmd = Opts::command();
+        let bin_name = cmd.get_name().to_owned();
+        generate(generator, &mut cmd, bin_name, &mut io::stdout());
+        return Ok(());
+    }
+
+    let subcommand = opts.subcommand.ok_or_else(|| {
+        use clap::error::*;
+        let cmd = Opts::command();
+        Error::<RichFormatter>::new(ErrorKind::MissingSubcommand).with_cmd(&cmd)
+    })?;
+
+    match subcommand {
         Subcommands::Get => print_location(opts.active_pid)
             .await
             .context("get location data")?,

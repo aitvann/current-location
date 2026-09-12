@@ -12,11 +12,12 @@
       perSystem = {
         self',
         pkgs,
+        lib,
         system,
         ...
       }: let
         runtimeDeps = with pkgs; [];
-        buildDeps = with pkgs; [];
+        buildDeps = with pkgs; [installShellFiles];
         devDeps = with pkgs; [
           # Tools
           cargo-flamegraph
@@ -48,7 +49,7 @@
           (pkgs.makeRustPlatform {
             cargo = pkgs.rust-bin.nightly.latest.minimal;
             rustc = pkgs.rust-bin.nightly.latest.minimal;
-          }).buildRustPackage {
+          }).buildRustPackage rec {
             inherit (cargoToml.package) name version;
             src = ./.;
             cargoLock.lockFile = ./Cargo.lock;
@@ -58,6 +59,13 @@
             # Uncomment if your cargo tests require networking or otherwise
             # don't play nicely with the Nix build sandbox:
             # doCheck = false;
+
+            postInstall = lib.optionalString (pkgs.stdenv.buildPlatform.canExecute pkgs.stdenv.hostPlatform) ''
+              installShellCompletion --cmd ${name} \
+                --bash <($out/bin/${name} --generate bash) \
+                --zsh  <($out/bin/${name} --generate zsh) \
+                --fish <($out/bin/${name} --generate fish)
+            '';
           };
 
         mkToolchain = toolchain: (toolchain.override {
@@ -87,7 +95,12 @@
             nativeBuildInputs =
               buildDeps
               ++ devDeps
-              ++ [(mkToolchain toolchain)];
+              ++ [(mkToolchain toolchain) self'.packages.default];
+
+            # Only works with `nix develop` and not `nix-direnv`
+            shellHook = ''
+              . <(${cargoToml.package.name} --generate $(basename $SHELL))
+            '';
           };
       in {
         _module.args.pkgs = import inputs.nixpkgs {
