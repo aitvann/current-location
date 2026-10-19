@@ -22,6 +22,7 @@
           # Tools
           cargo-flamegraph
           heaptrack
+          cargo-nextest
 
           # Editor tools
           tombi
