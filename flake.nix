@@ -34,6 +34,10 @@
           pandoc
           markdownlint-cli2
 
+          bash-language-server
+          shellcheck
+          shfmt
+
           nixd
           alejandra
         ];
@@ -96,12 +100,21 @@
             nativeBuildInputs =
               buildDeps
               ++ devDeps
-              ++ [(mkToolchain toolchain) self'.packages.default];
+              ++ [
+                (mkToolchain toolchain)
+                # Wants to rebuild the project a little too often
+                # Thus disabled
+                # self'.packages.default
+              ];
 
             # Only works with `nix develop` and not `nix-direnv`
-            shellHook = ''
-              . <(${cargoToml.package.name} --generate $(basename $SHELL))
-            '';
+            # shellHook = ''
+            #   . <(${cargoToml.package.name} --generate $(basename $SHELL))
+            # '';
+
+            OPENAI_API_BASE = "http://localhost:11434/v1";
+            OPENAI_API_KEY = "none";
+            DOCS_MCP_EMBEDDING_MODEL = "EmbeddingGemma-2-VRAM-IGPU";
           };
       in {
         _module.args.pkgs = import inputs.nixpkgs {
