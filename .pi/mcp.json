@@ -1,5 +1,6 @@
 {
   "mcpServers": {
+    "cratesio-mcp": { "enabled": true },
     "docs-mcp-server": { "enabled": true }
   }
 }

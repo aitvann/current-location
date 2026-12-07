@@ -92,8 +92,8 @@ nix run github:aitvann/current-location -- --help
 
 ### Docs Skill
 
-2.  [ ] Iterate only over `*.json` files
-3.  [ ] Calculate time estimate by total size size
+2.  [x] Iterate only over `*.json` files
+3.  [x] Calculate time estimate by total size size
 
 ### Zsh Inside Nvim
 
