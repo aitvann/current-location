@@ -90,6 +90,11 @@ nix run github:aitvann/current-location -- --help
 
 ## TODO
 
+### Docs Skill
+
+2.  [ ] Iterate only over `*.json` files
+3.  [ ] Calculate time estimate by total size size
+
 ### Zsh Inside Nvim
 
 1.  [ ] Add a test that builds process tree `kitty -> zsh -> nvim -> zsh` and expects `nvim`.

@@ -23,9 +23,8 @@ Arguments:
       every `docs-mcp-server scrape` invocation (see below).
   -v, --verbose
       Repeatable (also accepted as -vv and -vvv). Controls output verbosity. At all levels the script
-      prints the crate count with an estimated total time before the
-      scrape loop, and "Scraped <crate>:<version>" for every newly
-      scraped crate:
+      prints the crate count before the scrape loop, and
+      "Scraped <crate>:<version>" for every newly scraped crate:
         (none)  errors only; cargo doc and docs-mcp-server receive --quiet
         -v      the script's progress messages are shown
         -vv     normal output of the commands run is shown
@@ -197,20 +196,6 @@ if [[ "$skip_build" -eq 0 ]]; then
     esac
 fi
 
-# Format a duration in seconds as e.g. "1h 23m 45s" (zero units omitted)
-format_duration() {
-    local seconds=$1
-    local h=$((seconds / 3600))
-    local m=$((seconds % 3600 / 60))
-    local s=$((seconds % 60))
-    local parts=()
-    if ((h > 0)); then parts+=("${h}h"); fi
-    if ((m > 0)); then parts+=("${m}m"); fi
-    parts+=("${s}s")
-    local IFS=' '
-    printf '%s\n' "${parts[*]}"
-}
-
 # Index every doc file (level 1 only, no recursion; dir may not exist).
 # A scrape failing with "already exists" means the crate version is already
 # indexed: treat it as success and move on.
@@ -219,9 +204,7 @@ doc_files=("${docs_path}/"*.json)
 shopt -u nullglob
 
 total_crates=${#doc_files[@]}
-# ~3s per crate (the common "already indexed" case)
-estimated_seconds=$((total_crates * 3))
-echo "Crates total: ${total_crates}, estimated time: ~$(format_duration "$estimated_seconds") (${estimated_seconds} seconds)"
+echo "Crates total: ${total_crates}"
 
 scrape_index=0
 for f in "${doc_files[@]}"; do
