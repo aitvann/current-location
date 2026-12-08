@@ -196,6 +196,20 @@ if [[ "$skip_build" -eq 0 ]]; then
     esac
 fi
 
+# Format bytes as human-readable size
+format_size() {
+    local bytes=$1
+    if ((bytes >= 1073741824)); then
+        awk "BEGIN {printf \"%.1f GB\", $bytes/1073741824}"
+    elif ((bytes >= 1048576)); then
+        awk "BEGIN {printf \"%.1f MB\", $bytes/1048576}"
+    elif ((bytes >= 1024)); then
+        awk "BEGIN {printf \"%.1f KB\", $bytes/1024}"
+    else
+        echo "${bytes} B"
+    fi
+}
+
 # Index every doc file (level 1 only, no recursion; dir may not exist).
 # A scrape failing with "already exists" means the crate version is already
 # indexed: treat it as success and move on.
@@ -204,7 +218,12 @@ doc_files=("${docs_path}/"*.json)
 shopt -u nullglob
 
 total_crates=${#doc_files[@]}
-echo "Crates total: ${total_crates}"
+total_size=0
+for f in "${doc_files[@]}"; do
+    [[ -f "$f" ]] || continue
+    total_size=$((total_size + $(stat -c %s "$f")))
+done
+echo "Crates total: ${total_crates}, total size: $(format_size "$total_size")"
 
 scrape_index=0
 for f in "${doc_files[@]}"; do
@@ -213,9 +232,10 @@ for f in "${doc_files[@]}"; do
     crate_name="$(basename "$f" .json)"
     crate_version=$(cat "${f}" | jq --raw-output .crate_version)
 
+    file_size=$(stat -c %s "$f")
     scrape_index=$((scrape_index + 1))
     if [[ "$verbose" -ge 1 ]]; then
-        echo "Scraping (${scrape_index}/${total_crates}) ${crate_name}:${crate_version}"
+        echo "Scraping (${scrape_index}/${total_crates}) ${crate_name}:${crate_version} ($(format_size "$file_size"))"
     fi
 
     scrape_rc=0
@@ -244,6 +264,6 @@ for f in "${doc_files[@]}"; do
             echo "Crate ${crate_name} already indexed; skipping. To rebuild it, scrape again with -- --replace"
         fi
     else
-        echo "Scraped ${crate_name}:${crate_version}"
+        echo "Scraped ${crate_name}:${crate_version} ($(format_size "$file_size"))"
     fi
 done
