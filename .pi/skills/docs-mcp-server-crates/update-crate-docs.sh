@@ -245,13 +245,23 @@ shopt -u nullglob
 # Scrape rate: ~5 MB per 5 min = ~17 KB/s
 readonly SCRAPE_RATE_KB_PER_S=17
 
-# Get already-indexed crate:version pairs from docs-mcp-server
+# Get already-indexed crate:version pairs from docs-mcp-server and load them
+# into an associative set. Each lookup below is then O(1) instead of a linear
+# grep over the whole list (which made the estimate O(n * M), ~O(n^2) when the
+# number of indexed versions M is on the order of the number of doc files n).
 indexed_crates=$(docs-mcp-server list --output json --quiet --no-logo 2>/dev/null |
     jq -r '.[] | .name as $n | .versions[] | "\($n):\(.version)"' 2>/dev/null || true)
 
-# Check if a crate:version is already indexed
+declare -A indexed=()
+while IFS= read -r line; do
+    if [[ -n "$line" ]]; then
+        indexed["$line"]=1
+    fi
+done <<<"$indexed_crates"
+
+# Check if a crate:version is already indexed (O(1) set membership)
 is_indexed() {
-    grep -qxF "$1" <<<"$indexed_crates"
+    [[ -n "${indexed[$1]:-}" ]]
 }
 
 total_crates=${#doc_files[@]}
