@@ -1,6 +1,17 @@
 #!/usr/bin/env bash
 # update-crate-docs.sh — detect the toolchain environment for the current project
 # and update crate docs accordingly.
+#
+# Requirements (external commands):
+#   Preinstalled but not POSIX (present on most Linux/macOS by default):
+#     - stat          (uses GNU syntax `stat -c %s`; on macOS/BSD use `stat -f %z`)
+#   Not preinstalled (must be installed separately):
+#     - jq            JSON parsing
+#     - nix           (nix environment only)
+#     - rustup        (rustup environment only)
+#     - cargo         (build step; provided by rustup or the nix shell)
+#     - docs-mcp-server  the tool that indexes the docs
+
 set -euo pipefail
 
 # Print usage and a detailed description of what the script does
@@ -235,12 +246,12 @@ shopt -u nullglob
 readonly SCRAPE_RATE_KB_PER_S=17
 
 # Get already-indexed crate:version pairs from docs-mcp-server
-indexed_crates=$(docs-mcp-server list --output json --quiet --no-logo 2>/dev/null \
-    | jq -r '.[] | .name as $n | .versions[] | "\($n):\(.version)"' 2>/dev/null || true)
+indexed_crates=$(docs-mcp-server list --output json --quiet --no-logo 2>/dev/null |
+    jq -r '.[] | .name as $n | .versions[] | "\($n):\(.version)"' 2>/dev/null || true)
 
 # Check if a crate:version is already indexed
 is_indexed() {
-    grep -qxF "$1" <<< "$indexed_crates"
+    grep -qxF "$1" <<<"$indexed_crates"
 }
 
 total_crates=${#doc_files[@]}
