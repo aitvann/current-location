@@ -210,6 +210,20 @@ format_size() {
     fi
 }
 
+# Format a duration in seconds as e.g. "1h 23m 45s" (zero units omitted)
+format_duration() {
+    local seconds=$1
+    local h=$((seconds / 3600))
+    local m=$((seconds % 3600 / 60))
+    local s=$((seconds % 60))
+    local parts=()
+    if ((h > 0)); then parts+=("${h}h"); fi
+    if ((m > 0)); then parts+=("${m}m"); fi
+    parts+=("${s}s")
+    local IFS=' '
+    printf '%s\n' "${parts[*]}"
+}
+
 # Index every doc file (level 1 only, no recursion; dir may not exist).
 # A scrape failing with "already exists" means the crate version is already
 # indexed: treat it as success and move on.
@@ -217,13 +231,35 @@ shopt -s nullglob
 doc_files=("${docs_path}/"*.json)
 shopt -u nullglob
 
+# Scrape rate: ~5 MB per 5 min = ~17 KB/s
+readonly SCRAPE_RATE_KB_PER_S=17
+
+# Get already-indexed crate:version pairs from docs-mcp-server
+indexed_crates=$(docs-mcp-server list --output json --quiet --no-logo 2>/dev/null \
+    | jq -r '.[] | .name as $n | .versions[] | "\($n):\(.version)"' 2>/dev/null || true)
+
+# Check if a crate:version is already indexed
+is_indexed() {
+    grep -qxF "$1" <<< "$indexed_crates"
+}
+
 total_crates=${#doc_files[@]}
 total_size=0
+total_estimate_seconds=0
 for f in "${doc_files[@]}"; do
     [[ -f "$f" ]] || continue
-    total_size=$((total_size + $(stat -c %s "$f")))
+    size=$(stat -c %s "$f")
+    total_size=$((total_size + size))
+    cn=$(basename "$f" .json)
+    cv=$(jq --raw-output .crate_version "$f")
+    if is_indexed "${cn}:${cv}"; then
+        # Already indexed: ~1s to check
+        total_estimate_seconds=$((total_estimate_seconds + 1))
+    else
+        total_estimate_seconds=$((total_estimate_seconds + size / (1024 * SCRAPE_RATE_KB_PER_S)))
+    fi
 done
-echo "Crates total: ${total_crates}, total size: $(format_size "$total_size")"
+echo "Crates total: ${total_crates}, total size: $(format_size "$total_size"), estimated time: ~$(format_duration "$total_estimate_seconds")"
 
 scrape_index=0
 for f in "${doc_files[@]}"; do
