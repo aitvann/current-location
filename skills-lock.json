@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "skills": {
+    "docs-mcp-server-crates": {
+      "source": "aitvann/skills",
+      "sourceType": "github",
+      "skillPath": "docs-mcp-server-crates/SKILL.md",
+      "computedHash": "10d2a399008e3c53126ffe04286709e20d473eb39b0e014fbe3f152482bc56d0"
+    }
+  }
+}
