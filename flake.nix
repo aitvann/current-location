@@ -29,6 +29,9 @@
 
           codebook
 
+          efm-langserver
+          prettier
+
           marksman
           efm-langserver
           pandoc

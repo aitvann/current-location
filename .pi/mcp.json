@@ -1,6 +1,11 @@
 {
   "mcpServers": {
     "cratesio-mcp": { "enabled": true },
-    "docs-mcp-server": { "enabled": true }
+    "docs-mcp-server": { "enabled": true },
+    "agent-lsp": {
+      "command": "agent-lsp",
+      "args": ["rust:rust-analyzer"],
+      "description": "Language intelligence, SHALL always be prefered over `grep` and `sed`"
+    }
   }
 }
