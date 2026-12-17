@@ -85,6 +85,21 @@ fn build_path(pid: Pid, name: &str) -> PathBuf {
     LOCATIONS_PATH.join(filename)
 }
 
+/// Resolves the registry path of the nearest known process of the active window.
+///
+/// Returns `Ok(None)` when there is no active window or when no known process
+/// is found in the active window's process subtree.
+///
+/// # Errors
+///
+/// Returns an error when the process tree cannot be built, when the active
+/// client cannot be queried, or when `active_pid` is not part of the process
+/// tree.
+///
+/// # Panics
+///
+/// Panics if the Hyprland task handle is missing, which cannot happen while
+/// `active_pid` is `None`.
 pub async fn search(active_pid: Option<Pid>) -> anyhow::Result<Option<PathBuf>> {
     let active_pid_fut = if active_pid.is_none() {
         tokio::spawn(Client::get_active_async()).into()
@@ -135,7 +150,15 @@ fn find_location_process(
     Ok(location_search.select())
 }
 
-#[allow(dead_code)]
+/// Reads the location registry entry of the active window.
+///
+/// Falls back to [`LocationData::fallback`] when there is no known process or
+/// no registry file for it.
+///
+/// # Errors
+///
+/// Returns an error when the location file exists but cannot be opened or
+/// deserialized.
 pub async fn get(active_pid: Option<Pid>) -> anyhow::Result<LocationData> {
     let Some(path) = search(active_pid).await? else {
         return Ok(LocationData::fallback());
@@ -153,8 +176,14 @@ pub async fn get(active_pid: Option<Pid>) -> anyhow::Result<LocationData> {
     Ok(data)
 }
 
+/// Writes `location` into the registry for every given `pid` under `name`.
+///
+/// # Errors
+///
+/// Returns an error when the registry directory cannot be created, its
+/// permissions cannot be set, or a location file cannot be opened or written.
 pub fn write(
-    name: String,
+    name: &str,
     pids: Vec<Pid>,
     location: PathBuf,
     nvim_pipe: Option<String>,
@@ -170,7 +199,7 @@ pub fn write(
         .context("set permissions for location registry")?;
 
     for pid in pids {
-        let path = build_path(pid, &name);
+        let path = build_path(pid, name);
         let file = File::options()
             .write(true)
             .truncate(true)
@@ -189,6 +218,13 @@ pub fn write(
     Ok(())
 }
 
+/// Removes the whole location registry directory.
+///
+/// A missing registry is not an error.
+///
+/// # Errors
+///
+/// Returns an error when the registry directory cannot be removed.
 pub fn clear() -> anyhow::Result<()> {
     match fs::remove_dir_all(LOCATIONS_PATH.as_path()) {
         Ok(()) => Ok(()),

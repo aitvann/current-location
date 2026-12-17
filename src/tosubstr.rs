@@ -17,9 +17,10 @@ pub trait ToSubStr: Sized {
 impl ToSubStr for String {
     fn to_substr<R: RangeBounds<usize>>(&mut self, range: R) {
         let Range { start, end } = slice::range(range, ..self.len());
-        if !self.is_char_boundary(start) || !self.is_char_boundary(end) {
-            panic!("invalid str range");
-        }
+        assert!(
+            self.is_char_boundary(start) && self.is_char_boundary(end),
+            "invalid str range"
+        );
 
         unsafe {
             let bytes = self.as_mut_vec();
@@ -37,13 +38,13 @@ mod tests {
 
     #[test]
     fn empty() {
-        let mut src = "".to_string();
+        let mut src = String::new();
         src.to_substr(..);
         assert_eq!(src, "");
     }
 
     #[test]
-    #[should_panic]
+    #[should_panic(expected = "invalid str range")]
     fn utf8_split() {
         let mut src = "key: 💣".to_string();
         src.to_substr(..6);

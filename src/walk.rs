@@ -19,14 +19,14 @@ pub struct WalkerNode<'a, T, N> {
     pub _data: PhantomData<T>,
 }
 
-impl<'a, T, N> Clone for WalkerNode<'a, T, N> {
+impl<T, N> Clone for WalkerNode<'_, T, N> {
     fn clone(&self) -> Self {
         *self
     }
 }
 
 impl<'a, T, N> WalkerNode<'a, T, N> {
-    fn root(inner: &'a N) -> Self {
+    const fn root(inner: &'a N) -> Self {
         Self {
             inner,
             depth: 0,
@@ -53,7 +53,7 @@ where
     }
 }
 
-impl<'a, T, N> Copy for WalkerNode<'a, T, N> {}
+impl<T, N> Copy for WalkerNode<'_, T, N> {}
 
 #[derive(Clone, Debug)]
 pub struct Walker<'a, T, N: Node<T>> {

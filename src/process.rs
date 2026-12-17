@@ -19,7 +19,7 @@ pub struct ProcessInfo {
 }
 
 impl ProcessInfo {
-    pub fn new(pid: Pid, name: String) -> Self {
+    pub const fn new(pid: Pid, name: String) -> Self {
         Self { pid, name }
     }
 }
@@ -31,14 +31,14 @@ pub struct Process {
 }
 
 impl Process {
-    pub fn new(info: ProcessInfo) -> Self {
+    pub const fn new(info: ProcessInfo) -> Self {
         Self {
             info,
             children: vec![],
         }
     }
 
-    pub fn new_with_children(info: ProcessInfo, children: Vec<Pid>) -> Self {
+    pub const fn new_with_children(info: ProcessInfo, children: Vec<Pid>) -> Self {
         Self { info, children }
     }
 }
@@ -67,7 +67,7 @@ struct Status {
 
 impl procfs::FromBufRead for Status {
     fn from_buf_read<R: BufRead>(mut reader: R) -> procfs::ProcResult<Self> {
-        let mut line = "".to_string();
+        let mut line = String::new();
         while reader.read_line(&mut line)? != 0 {
             let Some(name) = line.strip_prefix("Name:") else {
                 line.clear();
@@ -76,7 +76,7 @@ impl procfs::FromBufRead for Status {
 
             let range = line.substr_range(name.trim()).expect("name is within line");
             line.to_substr(range);
-            let status = Status { name: line };
+            let status = Self { name: line };
             return Ok(status);
         }
 
@@ -106,6 +106,15 @@ pub(crate) fn test_tree(edges: &[(Pid, &str, Option<Pid>)]) -> ProcessTree {
     tree
 }
 
+/// Builds a [`ProcessTree`] out of every process currently visible in `/proc`.
+///
+/// Processes that die mid-scan are skipped; children of PID 1 are left out on
+/// purpose (their `children` vec would be huge and useless).
+///
+/// # Errors
+///
+/// Returns an error when `/proc` cannot be read, or when a process's `stat`
+/// or `status` file cannot be read.
 pub fn build_process_tree() -> anyhow::Result<ProcessTree> {
     let mut processes = ProcessTree::with_capacity_and_hasher(PROCESS_TREE_CAPACITY, FxBuildHasher);
     for proc in procfs::process::all_processes().context("read /proc")? {
@@ -135,10 +144,9 @@ pub fn build_process_tree() -> anyhow::Result<ProcessTree> {
         processes
             .entry(stat.ppid)
             .and_modify(|pproc| pproc.children.push(proc.pid()))
-            .or_insert(Process::new_with_children(
-                Default::default(),
-                vec![proc.pid],
-            ));
+            .or_insert_with(|| {
+                Process::new_with_children(ProcessInfo::default(), vec![proc.pid()])
+            });
     }
 
     Ok(processes)
