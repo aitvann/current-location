@@ -1,8 +1,9 @@
 {
   "mcpServers": {
-    "cratesio-mcp": { "enabled": true },
-    "docs-mcp-server": { "enabled": true },
+    "cratesio-mcp": { "enabled": false },
+    "docs-mcp-server": { "enabled": false },
     "agent-lsp": {
+      "enabled": false,
       "command": "agent-lsp",
       "args": ["rust:rust-analyzer"],
       "description": "Language intelligence, SHALL always be prefered over `grep` and `sed`"
