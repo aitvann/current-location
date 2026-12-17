@@ -3,42 +3,115 @@ use std::io;
 use std::path::PathBuf;
 
 use anyhow::{Context, anyhow};
-use clap::{CommandFactory, Parser, Subcommand};
+use clap::{Arg, ArgMatches, Command};
 use clap_complete::{Shell, generate};
 
 use current_location::{LocationData, process::Pid};
 
-#[derive(Parser)]
-#[command(version)]
-struct Opts {
-    /// If provided, outputs the completion file for given shell
-    #[arg(long = "generate", value_enum)]
-    generator: Option<Shell>,
-    /// Provides active pid which skips requesting it from window manager.
-    ///
-    /// Use it if your window manager is not supported
-    #[arg(short, long, env = "CURRENT_LOCATION_ACTIVE_PID")]
-    active_pid: Option<Pid>,
-    #[clap(subcommand)]
-    subcommand: Option<Subcommands>,
+// A tool that help to determine Current Working File of currently active window
+const ABOUT: &str = "A tool that help to determine Current Working File of currently active window";
+
+fn build_cli() -> Command {
+    Command::new(env!("CARGO_PKG_NAME"))
+        .version(env!("CARGO_PKG_VERSION"))
+        .about(ABOUT)
+        .arg(
+            Arg::new("generate")
+                .long("generate")
+                .value_name("SHELL")
+                .value_parser(clap::value_parser!(Shell))
+                .help("If provided, outputs the completion file for given shell"),
+        )
+        .arg(
+            Arg::new("active-pid")
+                .short('a')
+                .long("active-pid")
+                .value_name("PID")
+                .value_parser(clap::value_parser!(Pid))
+                .env("CURRENT_LOCATION_ACTIVE_PID")
+                .help("Provides active pid which skips requesting it from window manager.\n\nUse it if your window manager is not supported"),
+        )
+        .subcommand(Command::new("get").about("Get location of currently active window"))
+        .subcommand(
+            Command::new("write")
+                .about("Write location of a specific program to Location Registry")
+                .arg(
+                    Arg::new("name")
+                        .required(true)
+                        .value_name("NAME")
+                        .help("Name of the program"),
+                )
+                .arg(
+                    Arg::new("location")
+                        .required(true)
+                        .value_name("LOCATION")
+                        .value_parser(clap::value_parser!(PathBuf))
+                        .help("Location of the working file"),
+                )
+                .arg(
+                    Arg::new("pids")
+                        .required(true)
+                        .num_args(1..)
+                        .value_name("PID")
+                        .value_parser(clap::value_parser!(Pid))
+                        .help("Pids of the program"),
+                )
+                .arg(
+                    Arg::new("nvim-pipe")
+                        .long("nvim-pipe")
+                        .value_name("PIPE")
+                        .value_parser(clap::value_parser!(String))
+                        .help("Neovim pipe address"),
+                ),
+        )
+        .subcommand(Command::new("clear").about("Clear Location Registry"))
 }
 
-/// A tool that help to determine Current Working File of currently active window
-#[derive(Subcommand, Clone)]
+struct Opts {
+    active_pid: Option<Pid>,
+    subcommand: Subcommands,
+}
+
 enum Subcommands {
-    /// Get location of currently active window
     Get,
-    /// Write location of a specific program to Location Registry
     Write {
         name: String,
         location: PathBuf,
-        #[clap(required = true)]
         pids: Vec<Pid>,
-        #[clap(long)]
         nvim_pipe: Option<String>,
     },
-    /// Clear Location Registry
     Clear,
+}
+
+impl Opts {
+    fn from_matches(matches: &ArgMatches) -> Self {
+        let (name, _) = matches.subcommand().expect("checked by caller");
+        let subcommand = match name {
+            "get" => Subcommands::Get,
+            "clear" => Subcommands::Clear,
+            "write" => {
+                let m = matches
+                    .subcommand_matches("write")
+                    .expect("write subcommand");
+                Subcommands::Write {
+                    name: m.get_one::<String>("name").expect("required").clone(),
+                    location: m.get_one::<PathBuf>("location").expect("required").clone(),
+                    pids: m
+                        .get_many::<Pid>("pids")
+                        .expect("required")
+                        .copied()
+                        .collect(),
+                    nvim_pipe: m.get_one::<String>("nvim-pipe").cloned(),
+                }
+            }
+            _ => unreachable!("unknown subcommand {name}"),
+        };
+
+        Self {
+            active_pid: matches.get_one::<Pid>("active-pid").copied(),
+            subcommand,
+        }
+    }
 }
 
 async fn print_location(active_pid: Option<Pid>) -> anyhow::Result<()> {
@@ -68,23 +141,27 @@ async fn print_location(active_pid: Option<Pid>) -> anyhow::Result<()> {
 // Using `current_thread` for faster startup time
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> anyhow::Result<()> {
-    let opts = Opts::parse();
+    let cmd = build_cli();
+    let matches = cmd.try_get_matches()?;
 
-    if let Some(generator) = opts.generator {
+    if let Some(generator) = matches.get_one::<Shell>("generate") {
         eprintln!("Generating completion file for {generator:?}...");
-        let mut cmd = Opts::command();
+        let mut cmd = build_cli();
         let bin_name = cmd.get_name().to_owned();
-        generate(generator, &mut cmd, bin_name, &mut io::stdout());
+        generate(*generator, &mut cmd, bin_name, &mut io::stdout());
         return Ok(());
     }
 
-    let subcommand = opts.subcommand.ok_or_else(|| {
+    if matches.subcommand().is_none() {
         use clap::error::*;
-        let cmd = Opts::command();
-        Error::<RichFormatter>::new(ErrorKind::MissingSubcommand).with_cmd(&cmd)
-    })?;
+        return Err(Error::<RichFormatter>::new(ErrorKind::MissingSubcommand)
+            .with_cmd(&build_cli())
+            .into());
+    }
 
-    match subcommand {
+    let opts = Opts::from_matches(&matches);
+
+    match opts.subcommand {
         Subcommands::Get => print_location(opts.active_pid)
             .await
             .context("get location data")?,
