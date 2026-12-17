@@ -56,7 +56,7 @@ docs-mcp-server flags (after --):
 
 Environment:
   SCRAPE_RATE_KB_PER_S
-      Scrape rate in KB/s used for the time estimate (default: 50).
+      Scrape rate in KB/s used for the time estimate (default: 20).
 
 What the script does:
   1. Finds the project root by walking up from the current directory looking
@@ -161,9 +161,11 @@ fi
 
 docs_path="${root}/target/doc"
 
-# Scrape rate: measured at ~51.3 KB/s (174.0 MB in 57m 50s); rounded down to 50 so the
-# estimate errs on the safe side. Overridable from the environment.
-: "${SCRAPE_RATE_KB_PER_S:=50}"
+# Scrape rate: scrape time tracks page count (~2-2.6 docs/s), so the byte rate varies with
+# docs-per-MB (libc: 264 KB/s at 17 docs/MB; doc-dense itertools: 21 KB/s at 115 docs/MB).
+# 20 is the doc-dense worst case, so the estimate errs on the safe side. Overridable from
+# the environment.
+: "${SCRAPE_RATE_KB_PER_S:=20}"
 [[ $SCRAPE_RATE_KB_PER_S =~ ^[1-9][0-9]*$ ]] || {
     echo "Error: SCRAPE_RATE_KB_PER_S must be a positive integer (got: ${SCRAPE_RATE_KB_PER_S})" >&2
     exit 1
